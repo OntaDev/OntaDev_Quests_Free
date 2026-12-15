@@ -69,6 +69,7 @@ class PlayerServiceTest {
 
         JavaPlugin plugin = mock(JavaPlugin.class);
         when(plugin.getLogger()).thenReturn(Logger.getLogger("test"));
+        when(plugin.isEnabled()).thenReturn(true);
         players = mock(PlayerRepository.class);
         playerRewards = mock(PlayerRewardRepository.class);
         // Bukkit замокан только в потоке теста, поэтому записи в БД выполняются тут же, без фонового потока
@@ -93,6 +94,27 @@ class PlayerServiceTest {
         when(player.getName()).thenReturn("Alex");
         when(player.getUniqueId()).thenReturn(uuid);
         when(player.hasPermission("quests.skip")).thenReturn(true);
+    }
+
+    @Test
+    void warmsPlayerAlreadyOnlineWithoutPreLogin() {
+        bukkit.when(() -> Bukkit.getPlayer(uuid)).thenReturn(player);
+        when(players.findByUuid(uuid.toString())).thenReturn(java.util.Optional.empty());
+        service.warmOnlineSession(player);
+        assertNotNull(service.cached(uuid));
+        verify(players).save(any(PlayerRecord.class));
+    }
+
+    @Test
+    void skipsDepartedSessionAndPreservesExistingCache() {
+        bukkit.when(() -> Bukkit.getPlayer(uuid)).thenReturn(null);
+        service.warmOnlineSession(player);
+        assertNull(service.cached(uuid));
+        bukkit.when(() -> Bukkit.getPlayer(uuid)).thenReturn(player);
+        service.cache(questPlayer);
+        service.warmOnlineSession(player);
+        assertSame(questPlayer, service.cached(uuid));
+        verifyNoInteractions(players);
     }
 
     @AfterEach

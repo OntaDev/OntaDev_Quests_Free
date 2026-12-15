@@ -23,6 +23,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -104,6 +105,41 @@ public class PlayerService {
             cache(player);
             return player;
         }).join();
+    }
+
+    /** Подхватывает онлайн-сессию, у которой pre-login прошёл до включения плагина. */
+    public void warmOnlineSession(Player session) {
+        UUID uuid = session.getUniqueId();
+        if (!plugin.isEnabled() || Bukkit.getPlayer(uuid) != session || cached(uuid) != null) return;
+        var scheduler = Bukkit.getScheduler();
+        if (isResetting()) {
+            scheduler.runTaskLater(plugin, () -> warmOnlineSession(session), 20L);
+            return;
+        }
+
+        long expectedGeneration = generation();
+        storage.supply(() -> {
+            if (isResetting() || generation() != expectedGeneration || cached(uuid) != null) return null;
+            QuestPlayer player = read(uuid);
+            if (player == null && !isResetting() && generation() == expectedGeneration) {
+                player = new QuestPlayer(uuid, config.getSkipsPerPlayer());
+                write(new Snapshot(player, expectedGeneration));
+            }
+            return player;
+        }).thenAccept(loaded -> {
+            try {
+                scheduler.runTask(plugin, () -> {
+                    if (!plugin.isEnabled() || Bukkit.getPlayer(uuid) != session) return;
+                    if (isResetting() || generation() != expectedGeneration) {
+                        warmOnlineSession(session);
+                    } else if (loaded != null) {
+                        cache.putIfAbsent(uuid, loaded);
+                    }
+                });
+            } catch (IllegalPluginAccessException ignored) {
+                // Асинхронное чтение завершилось после выключения плагина.
+            }
+        });
     }
 
     public CompletableFuture<Optional<QuestPlayer>> find(UUID uuid) {

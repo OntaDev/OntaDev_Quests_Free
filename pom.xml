@@ -6,7 +6,7 @@
 
     <groupId>com.ontadev</groupId>
     <artifactId>quests-free</artifactId>
-    <version>1.0.0-free</version>
+    <version>1.0.1-free</version>
     <packaging>jar</packaging>
 
     <name>OntaDev_Quests_Free</name>

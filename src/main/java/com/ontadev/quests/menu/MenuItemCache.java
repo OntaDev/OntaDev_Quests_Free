@@ -97,7 +97,10 @@ public class MenuItemCache {
     public ItemStack reward(Reward reward, RewardState state) {
         String key = reward.getId() + ":" + state + ":" + reward.getItems().hashCode();
         return rewards.get(key, reward, () -> {
-            ItemModel model = ItemModel.of(reward.getIcon().clone());
+            ItemStack icon = reward.getIcon();
+            ItemModel model = icon == null
+                    ? ItemModel.builder().material(Material.SHULKER_BOX).build()
+                    : ItemModel.of(icon.clone());
             model.setName(config.getRewardTitle());
 
             List<String> lore = new ArrayList<>(contentsLore(reward).getRawMessage());
